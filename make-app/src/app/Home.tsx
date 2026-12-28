@@ -62,7 +62,7 @@ function Plates() {
           >
             <Link viewTransition to={`/perfume/${ref}`} className="plate-face">
               <img
-                src={p.image || `/images/${i ? "rouge" : "aventus"}.webp`}
+                src={`/images/${i ? "rouge" : "aventus"}.webp`}
                 alt={`${p.name} by ${p.brand}, packshot`}
                 fetchPriority="high"
               />
