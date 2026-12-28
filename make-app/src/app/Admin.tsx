@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Activity as ActivityIcon,
@@ -7,7 +7,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  ImagePlus,
   Landmark,
   LayoutGrid,
   LogOut,
@@ -23,30 +22,58 @@ import { BrandPicker, HouseMark, Modal, Packshot, SearchField, Tier } from "./Co
 import { useLoading } from "./Catalog";
 import { Logo } from "./Layout";
 import {
+  getToken,
+  login,
+  logout,
+  photoUrl,
+  verifySession,
+} from "./api";
+import {
   families,
   familyName,
   matches,
   normalize,
-  tiers,
   type Brand,
   type Gender,
   type Perfume,
   useEden,
 } from "./data";
 
+const ADMIN_HOME = "/admin/overview";
+
 export function Login() {
   const navigate = useNavigate();
-  const { log } = useEden();
-  const [error, setError] = useState(false);
-  function submit(e: FormEvent<HTMLFormElement>) {
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    if (!getToken()) return;
+    let active = true;
+    verifySession().then((valid) => {
+      if (active && valid) navigate(ADMIN_HOME, { replace: true });
+    });
+    return () => {
+      active = false;
+    };
+  }, [navigate]);
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    if (data.get("user") !== "eden" || data.get("pass") !== "demo") {
-      setError(true);
+    const username = String(data.get("user") || "").trim();
+    const password = String(data.get("pass") || "");
+    if (!username || !password) {
+      setError("Enter your username and password.");
       return;
     }
-    log("Signed in", "Demo session");
-    navigate("/admin/overview");
+    setPending(true);
+    setError("");
+    try {
+      await login(username, password);
+      navigate(ADMIN_HOME, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Incorrect username or password.");
+    } finally {
+      setPending(false);
+    }
   }
   return (
     <main className="login">
@@ -61,36 +88,63 @@ export function Login() {
           Back to site
         </Link>
         <h1>Sign in</h1>
-        <p>
-          Prototype access: <strong>eden</strong> / <strong>demo</strong>
-        </p>
+        <p>Use your Eden Parfum admin credentials.</p>
         <label>
           Username
-          <input className="field" autoComplete="off" name="user" defaultValue="eden" />
+          <input className="field" autoComplete="username" name="user" required />
         </label>
         <label>
           Password
           <input
             className="field"
-            autoComplete="off"
+            autoComplete="current-password"
             type="password"
             name="pass"
-            defaultValue="demo"
+            required
           />
         </label>
         {error && (
           <p className="form-error" role="alert">
-            Incorrect username or password. Use eden and demo.
+            {error}
           </p>
         )}
-        <button className="btn primary w-full">Sign in</button>
+        <button className="btn primary w-full" disabled={pending}>
+          {pending ? "Signing in…" : "Sign in"}
+        </button>
       </form>
     </main>
   );
 }
 export default function Admin() {
-  const { log } = useEden();
+  const navigate = useNavigate();
   const reduce = useReducedMotion();
+  const { notify, refreshActivity } = useEden();
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (!getToken()) {
+      navigate("/admin", { replace: true });
+      return;
+    }
+    verifySession().then((valid) => {
+      if (!active) return;
+      if (!valid) {
+        navigate("/admin", { replace: true });
+        return;
+      }
+      setChecked(true);
+      void refreshActivity();
+    });
+    return () => {
+      active = false;
+    };
+  }, [navigate, refreshActivity]);
+  async function signOut() {
+    await logout();
+    notify("Signed out");
+    navigate("/admin", { replace: true });
+  }
+  if (!checked) return null;
   return (
     <div className="admin">
       <motion.aside
@@ -121,9 +175,15 @@ export default function Admin() {
           <Link to="/">
             View site <ArrowUpRight />
           </Link>
-          <Link to="/admin" onClick={() => log("Signed out", "Demo session")}>
+          <a
+            href="/admin"
+            onClick={(e) => {
+              e.preventDefault();
+              void signOut();
+            }}
+          >
             <LogOut /> Sign out
-          </Link>
+          </a>
         </div>
       </motion.aside>
       <main>
@@ -323,7 +383,7 @@ function FamilySelect({
   );
 }
 export function Perfumes() {
-  const { perfumes, setPerfumes, log, notify } = useEden();
+  const { perfumes, removePerfume, notify } = useEden();
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("");
   const [gender, setGender] = useState("");
@@ -334,12 +394,15 @@ export function Perfumes() {
   const items = perfumes.filter((p) => matches(p, query, brand, gender));
   const size = 8;
   const start = Math.max(0, Math.min(page, Math.ceil(items.length / size) - 1)) * size;
-  function remove() {
+  async function remove() {
     if (!target) return;
-    setPerfumes(perfumes.filter((p) => p !== target));
-    log("Deleted perfume", `${target.name} #${target.reference}`);
-    notify("Perfume deleted");
-    setTarget(undefined);
+    try {
+      await removePerfume(target);
+      notify("Perfume deleted");
+      setTarget(undefined);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not delete perfume");
+    }
   }
   return (
     <>
@@ -430,71 +493,38 @@ function ImageInput({
   onChange: (v: string) => void;
   logo?: boolean;
 }) {
-  const file = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
-  const [drag, setDrag] = useState(false);
-  function read(f?: File) {
-    if (!f) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 5000000) {
-      setError("Choose a PNG, JPG or WebP up to 5 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      onChange(String(reader.result));
-      setError("");
-    };
-    reader.onerror = () => setError("Could not read image. Try another file.");
-    reader.readAsDataURL(f);
-  }
+  const preview = photoUrl(value);
+  const [failed, setFailed] = useState("");
   return (
-    <div>
+    <div className="photo-input">
       <input
-        type="file"
-        hidden
-        ref={file}
-        accept="image/png,image/jpeg,image/webp"
-        onChange={(e) => read(e.target.files?.[0])}
+        type="text"
+        className="field mono"
+        dir="ltr"
+        aria-label={logo ? "Logo path or URL" : "Image path or URL"}
+        placeholder={
+          logo ? "photos/brand-logo.png or https://…" : "photos/Fragrances/name.avif or https://…"
+        }
+        value={value || ""}
+        onChange={(e) => {
+          setFailed("");
+          onChange(e.target.value);
+        }}
       />
-      <button
-        type="button"
-        className={"dropzone" + (drag ? " drag" : "")}
-        onClick={() => file.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDrag(true);
-        }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDrag(false);
-          read(e.dataTransfer.files[0]);
-        }}
-      >
-        {value ? (
-          <img src={value} alt={logo ? "Logo preview" : "Packshot preview"} />
-        ) : (
-          <ImagePlus size={36} />
-        )}
-        <span>{value ? "Replace image" : "Drop an image or browse"}</span>
-      </button>
+      {preview && preview !== failed && (
+        <div className="dropzone">
+          <img
+            src={preview}
+            alt={logo ? "Logo preview" : "Packshot preview"}
+            onError={() => setFailed(preview)}
+          />
+        </div>
+      )}
       {value && (
-        <button
-          className="text-link"
-          type="button"
-          onClick={() => {
-            onChange("");
-            if (file.current) file.current.value = "";
-          }}
-        >
+        <button className="text-link" type="button" onClick={() => onChange("")}>
           <X size={15} />
           Remove image
         </button>
-      )}
-      {error && (
-        <small className="form-error" role="alert">
-          {error}
-        </small>
       )}
     </div>
   );
@@ -502,9 +532,9 @@ function ImageInput({
 export function PerfumeForm() {
   const { ref } = useParams();
   const navigate = useNavigate();
-  const { perfumes, setPerfumes, notify, log } = useEden();
+  const { perfumes, savePerfume, notify } = useEden();
   const old = perfumes.find((p) => p.reference === ref);
-  let next = (Number(perfumes[0]?.reference || 1000) + 1) % 10000;
+  let next = (Math.max(1000, ...perfumes.map((item) => Number(item.reference) || 0)) + 1) % 10000;
   const used = new Set(perfumes.map((item) => Number(item.reference)));
   while (used.size < 10000 && used.has(next)) next = (next + 1) % 10000;
   const [p, setP] = useState<Perfume>(
@@ -517,29 +547,36 @@ export function PerfumeForm() {
     },
   );
   const [errors, setErrors] = useState({ name: "", ref: "" });
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
   const back = "/admin/perfumes";
-  function save(e: FormEvent) {
+  async function save(e: FormEvent) {
     e.preventDefault();
     const issues = {
       name: p.name.trim() ? "" : "Enter a name.",
       ref: !/^[0-9]{4}$/.test(p.reference)
         ? "Use four digits."
-        : perfumes.some((item) => item !== old && p.reference === item.reference)
+        : perfumes.some((item) => item.id !== old?.id && p.reference === item.reference)
           ? "This reference is already used."
           : "",
     };
     setErrors(issues);
+    setFormError("");
     if (issues.name || issues.ref) {
       document.querySelector(".form-fields")?.scrollIntoView({ block: "start" });
       return;
     }
     const record = { ...p, name: p.name.trim(), description: p.description?.trim() };
-    setPerfumes(
-      old ? perfumes.map((item) => (item === old ? record : item)) : [record, ...perfumes],
-    );
-    log(old ? "Edited perfume" : "Added perfume", `${record.name} #${record.reference}`);
-    notify("Perfume saved");
-    navigate(back);
+    setSaving(true);
+    try {
+      await savePerfume(record);
+      notify("Perfume saved");
+      navigate(back);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not save perfume.");
+    } finally {
+      setSaving(false);
+    }
   }
   if (ref !== "new" && !old)
     return (
@@ -593,32 +630,13 @@ export function PerfumeForm() {
               {p.brand && <HouseMark name={p.brand} />}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <label>
-              Family
-              <FamilySelect
-                value={p.gender}
-                change={(gender) => setP({ ...p, gender: gender as Gender })}
-              />
-            </label>
-            <label>
-              Multiplier
-              <select
-                className="field"
-                value={p.multiplier || ""}
-                onChange={(e) =>
-                  setP({ ...p, multiplier: (e.target.value || undefined) as Perfume["multiplier"] })
-                }
-              >
-                <option value="">None</option>
-                {tiers.map((v) => (
-                  <option key={v} value={v}>
-                    {v.replace("x", "×")}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <label>
+            Family
+            <FamilySelect
+              value={p.gender}
+              change={(gender) => setP({ ...p, gender: gender as Gender })}
+            />
+          </label>
           <label>
             Description
             <textarea
@@ -642,47 +660,60 @@ export function PerfumeForm() {
         <div className="photo-field">
           Image
           <ImageInput value={p.image} onChange={(image) => setP({ ...p, image })} />
-          <small>square packshot, white or transparent background</small>
+          <small>
+            Path in the photo library (e.g. photos/Fragrances/name.avif) or a full image URL.
+          </small>
         </div>
       </div>
+      {formError && (
+        <p className="form-error" role="alert">
+          {formError}
+        </p>
+      )}
       <div className="save-bar row">
         <Link to={back} className="btn outline-btn">
           Cancel
         </Link>
-        <button className="btn primary">
+        <button className="btn primary" disabled={saving}>
           <Check size={18} />
-          Save perfume
+          {saving ? "Saving…" : "Save perfume"}
         </button>
       </div>
     </form>
   );
 }
 function BrandForm({ old, close }: { old?: Brand; close: () => void }) {
-  const { brands, setBrands, perfumes, setPerfumes, notify, log } = useEden();
+  const { brands, saveBrand, notify } = useEden();
   const [name, setName] = useState(old?.name || "");
   const [logo, setLogo] = useState(old?.logo || "");
   const [error, setError] = useState("");
-  function submit(e: FormEvent) {
+  const [saving, setSaving] = useState(false);
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    const record = { name: name.trim(), logo };
+    const record: Brand = { id: old?.id, name: name.trim(), logo: logo.trim() || undefined };
     if (!record.name) {
       setError("Enter a brand name.");
       return;
     }
-    if (brands.some((b) => b !== old && normalize(b.name) === normalize(record.name))) {
+    if (brands.some((b) => b.id !== old?.id && normalize(b.name) === normalize(record.name))) {
       setError("This brand already exists.");
       return;
     }
-    if (logo && !/^https:\/\/|^data:image\/(png|jpeg|webp);base64,/.test(logo)) {
-      setError("Enter a secure image URL.");
+    if (record.logo && !/^(https?:\/\/|\/|photos\/|data:image\/)/.test(record.logo)) {
+      setError("Use a photo path (photos/…) or a full image URL.");
       return;
     }
-    setBrands(old ? brands.map((b) => (b === old ? record : b)) : [record, ...brands]);
-    if (old)
-      setPerfumes(perfumes.map((p) => (p.brand === old.name ? { ...p, brand: record.name } : p)));
-    log(old ? "Edited brand" : "Added brand", record.name);
-    notify("Brand saved");
-    close();
+    setSaving(true);
+    setError("");
+    try {
+      await saveBrand(record);
+      notify("Brand saved");
+      close();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save brand.");
+    } finally {
+      setSaving(false);
+    }
   }
   return (
     <Modal title={old ? "Edit brand" : "Add brand"} close={close}>
@@ -696,19 +727,12 @@ function BrandForm({ old, close }: { old?: Brand; close: () => void }) {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label>
-          Logo URL
-          <input
-            type="url"
-            className="field"
-            placeholder="https://"
-            value={logo.startsWith("data:") ? "" : logo}
-            onChange={(e) => setLogo(e.target.value)}
-          />
-        </label>
-        <ImageInput logo value={logo} onChange={setLogo} />
+        <div>
+          Logo
+          <ImageInput logo value={logo} onChange={setLogo} />
+        </div>
         <div className="brand-preview">
-          <HouseMark name={name || "Brand preview"} logo={logo} />
+          <HouseMark name={name || "Brand preview"} logo={photoUrl(logo)} />
         </div>
         {error && (
           <small className="form-error" role="alert">
@@ -719,25 +743,29 @@ function BrandForm({ old, close }: { old?: Brand; close: () => void }) {
           <button type="button" className="btn outline-btn" onClick={close}>
             Cancel
           </button>
-          <button className="btn primary">Save brand</button>
+          <button className="btn primary" disabled={saving}>
+            {saving ? "Saving…" : "Save brand"}
+          </button>
         </div>
       </form>
     </Modal>
   );
 }
 export function Brands() {
-  const { brands, setBrands, perfumes, setPerfumes, log, notify } = useEden();
+  const { brands, perfumes, removeBrand, notify } = useEden();
   const [edit, setEdit] = useState<Brand | "new">();
   const [target, setTarget] = useState<Brand>();
   const [query, setQuery] = useState("");
   const shown = brands.filter((b) => normalize(b.name).includes(normalize(query)));
-  function remove() {
+  async function remove() {
     if (!target) return;
-    setBrands(brands.filter((b) => b !== target));
-    setPerfumes(perfumes.map((p) => (p.brand === target.name ? { ...p, brand: "" } : p)));
-    notify("Brand deleted");
-    log("Deleted brand", target.name);
-    setTarget(undefined);
+    try {
+      await removeBrand(target);
+      notify("Brand deleted");
+      setTarget(undefined);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not delete brand");
+    }
   }
   return (
     <>
@@ -849,7 +877,7 @@ export function Activity() {
           </table>
         </div>
       ) : (
-        <p>No matching activity in this session.</p>
+        <p>No matching activity yet.</p>
       )}
     </>
   );

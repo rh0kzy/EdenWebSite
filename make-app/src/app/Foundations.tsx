@@ -182,7 +182,7 @@ export default function Foundations() {
         <h2>Prototype index</h2>
         <p>
           Public layouts adapt from Desktop (1440) to Mobile (390). Admin layouts adapt from 1440 to
-          1024. The prototype includes 12 fragrances; admin changes last until refresh.
+          1024. The catalog and admin are connected to the Eden WebSite database (Supabase).
         </p>
         <div className="frames">
           {frames.map(([title, url]) => (

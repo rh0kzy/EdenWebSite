@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useMatches } from "react-router";
 import { LazyMotion, MotionConfig } from "motion/react";
-import { ArrowUpRight, Check, Menu, Search, X } from "lucide-react";
+import { ArrowUpRight, Check, Menu, PerfumeBottle, RefreshCw, Search, X } from "lucide-react";
 import {
   Eden,
   directions,
@@ -9,63 +9,193 @@ import {
   families,
   familyName,
   familyURL,
-  initialBrands,
+  hours,
   languages,
-  samples,
   useEden,
+  type Brand,
+  type CatalogStatus,
   type EventRecord,
   type Gender,
   type Language,
+  type Perfume,
 } from "./data";
+import {
+  createBrand,
+  createPerfume,
+  deleteBrand,
+  deletePerfume,
+  fetchActivity,
+  fetchCatalog,
+  getToken,
+  updateBrand,
+  updatePerfume,
+} from "./api";
 import { Modal, SearchField, WhatsApp } from "./Components";
 
 const motionFeatures = () => import("./motion-features").then((m) => m.default);
 
+/** "P1 Home" → "Home", "A2 Admin Overview" → "Admin Overview", "DS Foundations" → "Foundations". */
+const pageTitle = (handle: string) =>
+  handle.replace(/^DS\s+/, "").replace(/^[A-Z]\d+\s+/, "") || "EDEN PARFUM";
+
+function CatalogGate({ status, retry }: { status: CatalogStatus; retry: () => void }) {
+  return (
+    <main className="maintenance wrap">
+      <Logo />
+      <div>
+        {status === "error" ? (
+          <>
+            <RefreshCw size={40} />
+            <h1>We couldn't load the catalog.</h1>
+            <p>Check your connection and try again, or message us on WhatsApp.</p>
+            <div className="row flex-wrap">
+              <button className="btn primary" onClick={retry}>
+                Try again
+              </button>
+              <WhatsApp />
+            </div>
+          </>
+        ) : (
+          <>
+            <PerfumeBottle size={40} />
+            <h1>Opening the counter.</h1>
+            <p>Loading the catalog…</p>
+          </>
+        )}
+      </div>
+      <p>{hours}</p>
+    </main>
+  );
+}
+
 export default function Root() {
-  const [perfumes, setPerfumes] = useState(samples);
-  const [brands, setBrands] = useState(initialBrands);
+  const [perfumes, setPerfumes] = useState<Perfume[]>([]);
+  const [brands, setBrands] = useState<Brand[]>([]);
   const [activity, setActivity] = useState<EventRecord[]>([]);
+  const [status, setStatus] = useState<CatalogStatus>("loading");
   const [toast, setToast] = useState("");
   const [lang, setLang] = useState<Language>("EN");
   const { pathname } = useLocation();
-  const title = String(useMatches().at(-1)?.handle);
+  const title = String(useMatches().at(-1)?.handle || "");
   const admin = pathname.startsWith("/admin");
+
   useLayoutEffect(() => {
     document.documentElement.lang = admin ? "en" : lang.toLowerCase();
     document.documentElement.dir = !admin && lang === "AR" ? "rtl" : "ltr";
-    const query = matchMedia("(max-width: 760px)");
-    function frame() {
-      const screen =
-        title + (title.startsWith("P") ? (query.matches ? " · Mobile" : " · Desktop") : "");
-      document.title = `${screen} | EDEN PARFUM`;
-      document.body.dataset.frame = screen;
-    }
-    frame();
-    query.addEventListener("change", frame);
-    return () => query.removeEventListener("change", frame);
+    document.title = `${pageTitle(title)} | EDEN PARFUM`;
   }, [lang, admin, title]);
+
   useEffect(() => {
     const timeout = setTimeout(() => setToast(""), 3200);
     return () => clearTimeout(timeout);
   }, [toast]);
-  const count = (gender?: Gender) => {
-    const size = (items: typeof samples) =>
-      items.filter((p) => !gender || p.gender === gender).length;
-    return (
-      (gender ? { Women: 276, Men: 170, Mixte: 61 }[gender] : 507) + size(perfumes) - size(samples)
-    );
-  };
+
+  const reloadCatalog = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const catalog = await fetchCatalog();
+      setPerfumes(catalog.perfumes);
+      setBrands(catalog.brands);
+      setStatus("ready");
+    } catch (error) {
+      console.error("Failed to load the catalog:", error);
+      setStatus("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void reloadCatalog();
+  }, [reloadCatalog]);
+
+  const refreshActivity = useCallback(async () => {
+    if (!getToken()) {
+      setActivity([]);
+      return;
+    }
+    try {
+      setActivity(await fetchActivity());
+    } catch (error) {
+      console.warn("Failed to load activity:", error);
+    }
+  }, []);
+
+  const savePerfume = useCallback(
+    async (input: Perfume) => {
+      const saved = input.id ? await updatePerfume(input.id, input) : await createPerfume(input);
+      setPerfumes((list) => {
+        const next = input.id
+          ? list.map((item) => (item.id === saved.id ? saved : item))
+          : [saved, ...list];
+        return next.sort((a, b) => a.reference.localeCompare(b.reference));
+      });
+      await refreshActivity();
+      return saved;
+    },
+    [refreshActivity],
+  );
+
+  const removePerfume = useCallback(
+    async (perfume: Perfume) => {
+      if (!perfume.id) throw new Error("This perfume is not saved yet.");
+      await deletePerfume(perfume.id);
+      setPerfumes((list) => list.filter((item) => item.id !== perfume.id));
+      await refreshActivity();
+    },
+    [refreshActivity],
+  );
+
+  const saveBrand = useCallback(
+    async (input: Brand) => {
+      const previousName = input.id ? brands.find((b) => b.id === input.id)?.name : undefined;
+      const saved = input.id ? await updateBrand(input.id, input) : await createBrand(input);
+      setBrands((list) =>
+        (input.id ? list.map((item) => (item.id === saved.id ? saved : item)) : [...list, saved]).sort(
+          (a, b) => a.name.localeCompare(b.name),
+        ),
+      );
+      if (previousName && previousName !== saved.name) {
+        setPerfumes((list) =>
+          list.map((p) => (p.brand === previousName ? { ...p, brand: saved.name } : p)),
+        );
+      }
+      await refreshActivity();
+      return saved;
+    },
+    [brands, refreshActivity],
+  );
+
+  const removeBrand = useCallback(
+    async (brand: Brand) => {
+      if (!brand.id) throw new Error("This brand is not saved yet.");
+      await deleteBrand(brand.id);
+      setBrands((list) => list.filter((b) => b.id !== brand.id));
+      setPerfumes((list) => list.map((p) => (p.brand === brand.name ? { ...p, brand: "" } : p)));
+      await refreshActivity();
+    },
+    [refreshActivity],
+  );
+
+  const count = (gender?: Gender) => perfumes.filter((p) => !gender || p.gender === gender).length;
+
+  if (status !== "ready") {
+    return <CatalogGate status={status} retry={reloadCatalog} />;
+  }
+
   return (
     <Eden.Provider
       value={{
         perfumes,
-        setPerfumes,
         brands,
-        setBrands,
         activity,
+        status,
+        reloadCatalog,
+        savePerfume,
+        removePerfume,
+        saveBrand,
+        removeBrand,
+        refreshActivity,
         count,
-        houseCount: 93 + brands.length - initialBrands.length,
-        log: (action, item) => setActivity((prev) => [{ action, item, date: new Date() }, ...prev]),
+        houseCount: brands.length,
         notify: setToast,
         lang,
         setLang,

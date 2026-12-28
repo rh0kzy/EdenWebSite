@@ -62,7 +62,7 @@ function Plates() {
           >
             <Link viewTransition to={`/perfume/${ref}`} className="plate-face">
               <img
-                src={`/images/${i ? "rouge" : "aventus"}.webp`}
+                src={p.image || `/images/${i ? "rouge" : "aventus"}.webp`}
                 alt={`${p.name} by ${p.brand}, packshot`}
                 fetchPriority="high"
               />
@@ -132,6 +132,8 @@ function Hero() {
   );
 }
 
+const TICKER_ENTRIES = 36;
+
 function Ticker({ secondary = false }: { secondary?: boolean }) {
   const { perfumes, brands } = useEden();
   const sequence = [
@@ -149,14 +151,22 @@ function Ticker({ secondary = false }: { secondary?: boolean }) {
     "3104",
   ];
   const entries = secondary
-    ? brands.filter((b) => !b.logo).map((b) => ({ url: brandURL(b.name), name: b.name, ref: "" }))
+    ? brands
+        .slice(0, TICKER_ENTRIES)
+        .map((b) => ({ url: brandURL(b.name), name: b.name, ref: "" }))
     : [...perfumes]
-        .sort((a, b) => sequence.indexOf(a.reference) - sequence.indexOf(b.reference))
+        .sort((a, b) => {
+          const ai = sequence.indexOf(a.reference);
+          const bi = sequence.indexOf(b.reference);
+          return (ai === -1 ? sequence.length : ai) - (bi === -1 ? sequence.length : bi);
+        })
+        .slice(0, TICKER_ENTRIES)
         .map((p) => ({
           url: `/perfume/${p.reference}`,
           name: p.brand || p.name,
           ref: p.reference,
         }));
+  if (!entries.length) return null;
   return (
     <div className={"ticker" + (secondary ? " secondary-ticker" : "")} dir="ltr">
       <div className="ticker-track">

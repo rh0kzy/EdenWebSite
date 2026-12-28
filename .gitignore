@@ -46,3 +46,4 @@ logs
 
 # Local development
 .vercel
+.env*

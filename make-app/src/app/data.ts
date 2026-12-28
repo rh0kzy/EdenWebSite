@@ -4,6 +4,7 @@ export const families = ["Women", "Men", "Mixte"] as const;
 export type Gender = (typeof families)[number];
 export const tiers = ["x1.5", "x2", "x4", "x5"] as const;
 export type Perfume = {
+  id?: number;
   reference: string;
   name: string;
   brand: string;
@@ -13,8 +14,9 @@ export type Perfume = {
   is_available: boolean;
   description?: string;
 };
-export type Brand = { name: string; logo?: string };
+export type Brand = { id?: number; name: string; logo?: string };
 export type EventRecord = { date: Date; action: string; item: string };
+export type CatalogStatus = "loading" | "ready" | "error";
 export const samples: Perfume[] = [
   { reference: "6104", name: "Aventus", brand: "Creed", gender: "Men" },
   {
@@ -47,29 +49,6 @@ export const samples: Perfume[] = [
   { reference: "2403", name: "اميرة العرب", brand: "Lataffa", gender: "Women" },
   { reference: "3104", name: "Alien", brand: "Thierry Mugler", gender: "Women", multiplier: "x2" },
 ].map((p) => ({ ...p, image: `/images/${p.reference}.webp`, is_available: true }) as Perfume);
-export const initialBrands: Brand[] = [
-  ...new Set([
-    "Dior",
-    "Chanel",
-    "Tom Ford",
-    "Creed",
-    "Xerjoff",
-    "Mancera",
-    "Kurkidjian",
-    "Luis Vuitton",
-    "Lataffa",
-    "Yves Saint Laurent",
-    "Gucci",
-    "Versace",
-    "Armani",
-    "Givenchy",
-    "Lancome",
-    "Guerlain",
-    "Burberry",
-    "Hugo Boss",
-    ...samples.map((p) => p.brand),
-  ]),
-].map((name) => ({ name }));
 
 export const languages = ["EN", "FR", "AR"] as const;
 export type Language = (typeof languages)[number];
@@ -104,9 +83,13 @@ export const Eden = createContext<{
   perfumes: Perfume[];
   brands: Brand[];
   activity: EventRecord[];
-  setPerfumes: (items: Perfume[]) => void;
-  setBrands: (items: Brand[]) => void;
-  log: (action: string, item: string) => void;
+  status: CatalogStatus;
+  reloadCatalog: () => Promise<void>;
+  savePerfume: (perfume: Perfume) => Promise<Perfume>;
+  removePerfume: (perfume: Perfume) => Promise<void>;
+  saveBrand: (brand: Brand) => Promise<Brand>;
+  removeBrand: (brand: Brand) => Promise<void>;
+  refreshActivity: () => Promise<void>;
   notify: (message: string) => void;
   lang: Language;
   setLang: (language: Language) => void;

@@ -4,8 +4,111 @@ import tailwindcss from '@tailwindcss/vite'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import siteConfiguration from '../.figma/make/site.json'
+type FigmaSiteConfiguration = {
+  title?: string
+  description?: string
+  language?: string
+  robots?: {
+    index?: boolean
+  }
+  icons?: {
+    icon?: string
+  }
+  openGraph?: {
+    image?: string
+  }
+  analytics?: {
+    googleAnalyticsId?: string
+  }
+  customScripts?: {
+    headStart?: string
+    headEnd?: string
+    bodyStart?: string
+    bodyEnd?: string
+  }
+  accessibility?: {
+    addBypassLinks?: boolean
+  }
+}
 
+/**
+ * Site metadata lives in `make-app/site.json` so the app can be built and
+ * deployed on its own. Falls back to the Figma Make copy in `.figma/make/`.
+ */
+function readSiteConfiguration(): FigmaSiteConfiguration {
+  const candidates = [
+    path.resolve(__dirname, 'site.json'),
+    path.resolve(__dirname, '../.figma/make/site.json'),
+  ]
+  for (const file of candidates) {
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8')) as FigmaSiteConfiguration
+    } catch {
+      // try the next candidate
+    }
+  }
+  return { title: 'EDEN PARFUM' }
+}
+
+const siteConfiguration = readSiteConfiguration()
+
+// Product photos and brand logos live in the legacy storefront's `frontend/photos`
+// directory. They are served at /photos/* in dev and copied into dist/photos at build.
+const photosDir = path.resolve(__dirname, '../frontend/photos')
+const photoTypes: Record<string, string> = {
+  '.avif': 'image/avif',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.bmp': 'image/bmp',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
+}
+
+function photosDevServer(): Plugin {
+  return {
+    name: 'eden-photos-dev-server',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const rawUrl = (req.url || '').split('?')[0]
+        if (!rawUrl.startsWith('/photos/')) return next()
+        let relative: string
+        try {
+          relative = decodeURIComponent(rawUrl.slice('/photos/'.length))
+        } catch {
+          return next()
+        }
+        const file = path.resolve(photosDir, relative)
+        if (!file.startsWith(photosDir + path.sep)) return next()
+        try {
+          if (!fs.statSync(file).isFile()) return next()
+        } catch {
+          return next()
+        }
+        res.setHeader('Content-Type', photoTypes[path.extname(file).toLowerCase()] || 'application/octet-stream')
+        res.setHeader('Cache-Control', 'public, max-age=3600')
+        fs.createReadStream(file).pipe(res)
+      })
+    },
+  }
+}
+
+function copyPhotos(): Plugin {
+  return {
+    name: 'eden-copy-photos',
+    apply: 'build',
+    closeBundle() {
+      if (!fs.existsSync(photosDir)) return
+      const target = path.resolve(__dirname, 'dist/photos')
+      fs.cpSync(photosDir, target, { recursive: true })
+    },
+  }
+}
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -19,8 +122,10 @@ export default defineConfig(({ mode }) => {
       minify: !emitSourcemaps,
     },
     plugins: [
-react(),
+      react(),
       tailwindcss(),
+      photosDevServer(),
+      copyPhotos(),
       figmaSiteConfiguration(siteConfiguration),
       figmaPublicDirSync(),
       figmaErrorOverlayReplay(),
@@ -52,34 +157,7 @@ react(),
   }
 })
 
-type FigmaSiteConfiguration = {
-  title?: string
-  description?: string
-  language?: string
-  robots?: {
-    index?: boolean
-  }
-  icons?: {
-    icon?: string
-  }
-  openGraph?: {
-    image?: string
-  }
-  analytics?: {
-    googleAnalyticsId?: string
-  }
-  customScripts?: {
-    headStart?: string
-    headEnd?: string
-    bodyStart?: string
-    bodyEnd?: string
-  }
-  accessibility?: {
-    addBypassLinks?: boolean
-  }
-}
-
-/** Applies /.figma/make/site.json to the generated document shell. */
+/** Applies site.json to the generated document shell. */
 function figmaSiteConfiguration(config: FigmaSiteConfiguration): Plugin {
   function sanitizeHtmlValue(value: string | undefined): string {
     return value?.replace(/[^a-zA-Z0-9_-]/g, '') || ''
