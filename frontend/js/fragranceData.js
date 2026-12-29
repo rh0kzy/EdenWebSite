@@ -688,19 +688,19 @@ export class FragranceDataModule {
     getBrandLogosMap() {
         return {
             'Al Rehab': 'photos/al rehab.png',
-            'Antonio Banderas': 'photos/Antonio Banderas.jpg',
-            'Ariana Grande': 'photos/Ariana Grande.jpg',
+            'Antonio Banderas': 'photos/Antonio Banderas-transparent.png',
+            'Ariana Grande': 'photos/Ariana Grande-transparent.png',
             'Giorgio Armani': 'photos/armani.png',
-            'Arte Profumi': 'photos/Arte Profumi.jpg',
-            'Banafaa': 'photos/Banafaa.jpg',
+            'Arte Profumi': 'photos/Arte Profumi-transparent.png',
+            'Banafaa': 'photos/Banafaa-transparent.png',
             'BDK Parfums': 'photos/Bdk.webp',
             'Britney Spears': 'photos/Britney_Spears.png',
             'Bulgari': 'photos/Bulgari_logo.svg.png',
             'Burberry': 'photos/BURBERRY.svg',
-            'Cacharel': 'photos/Cacharel.jpg',
+            'Cacharel': 'photos/Cacharel-transparent.png',
             'Calvin Klein': 'photos/calvin klein.svg',
             'Carolina Herrera': 'photos/Carolina Herrera.png',
-            'Caron': 'photos/Caron.jpg',
+            'Caron': 'photos/Caron-transparent.png',
             'Cartier': 'photos/Cartier.png',
             'Cerruti': 'photos/Cerruti.svg',
             'Chanel': 'photos/chanel.png',
@@ -709,6 +709,7 @@ export class FragranceDataModule {
             'Creed': 'photos/creed.png',
             'Davidoff': 'photos/Davidoff.svg',
             'Dior': 'photos/dior.png',
+            'Dove': 'photos/Dove.svg',
             'Dolce & Gabbana': 'photos/Dolce-Gabbana-logo-emblem.jpg',
             'GUESS': 'photos/guess-1-logo-black-and-white.png',
             'Givenchy': 'photos/givenchy-logo-png-5.png',
@@ -730,7 +731,7 @@ export class FragranceDataModule {
             'Ralph Lauren': 'photos/ralph-lauren-4-logo-black-and-white.png',
             'Roberto Cavalli': 'photos/roberto-cavalli-logo.svg',
             'Rochas': 'photos/rochas-logo.png',
-            'Shalis': 'photos/Shalis.png'
+            'Shalis': 'photos/Shalis-transparent.png'
         };
     }
 
