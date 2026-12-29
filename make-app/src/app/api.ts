@@ -1,5 +1,5 @@
 // Client for the Eden WebSite API (Netlify Functions, backed by Supabase).
-import { families, type Brand, type EventRecord, type Gender, type Perfume } from "./data";
+import { families, normalize, type Brand, type EventRecord, type Gender, type Perfume } from "./data";
 
 const TOKEN_KEY = "eden_admin_token";
 
