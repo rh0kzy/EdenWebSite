@@ -1,5 +1,6 @@
 // Client for the Eden WebSite API (Netlify Functions, backed by Supabase).
 import { families, normalize, type Brand, type EventRecord, type Gender, type Perfume } from "./data";
+import { brandLogos } from "./brandLogos";
 
 const TOKEN_KEY = "eden_admin_token";
 
@@ -106,44 +107,17 @@ function mapPerfume(row: PerfumeRow): Perfume {
   };
 }
 
-const transparentBrandLogos: Record<string, string> = {
-  "antonio banderas": "photos/Antonio Banderas-transparent.png",
-  "ariana grande": "photos/Ariana Grande-transparent.png",
-  "arte profumi": "photos/Arte Profumi-transparent.png",
-  banafaa: "photos/Banafaa-transparent.png",
-  cacharel: "photos/Cacharel-transparent.png",
-  caron: "photos/Caron-transparent.png",
-  denhil: "photos/Denhil-transparent.png",
-  "dolce&gabanna": "photos/Dolce&Gabanna-transparent.png",
-  dove: "photos/Dove.svg",
-  etro: "photos/Etro-transparent.png",
-  evaflor: "photos/Evaflor-transparent.png",
-  "frederic malle": "photos/Frédéric Malle-transparent.png",
-  "guy laroche": "photos/Guy Laroche-transparent.png",
-  "issey miyake": "photos/Issey Miyake-transparent.png",
-  kayali: "photos/Kayali-transparent.png",
-  "lolita land": "photos/Lolita Land-transparent.png",
-  mateu: "photos/Mateu-transparent.png",
-  nasomatto: "photos/Nasomatto-transparent.png",
-  nautica: "photos/Nautica-transparent.png",
-  nicos: "photos/Nicos-transparent.png",
-  nishane: "photos/Nishane-transparent.png",
-  polo: "photos/Polo-transparent.png",
-  repetto: "photos/Repetto-transparent.png",
-  rochas: "photos/Rochas-transparent.png",
-  "roger gallet": "photos/Roger Gallet-transparent.png",
-  shalis: "photos/Shalis-transparent.png",
-  "ted lapidus": "photos/Ted Lapidus-transparent.png",
-  "yves de sistelle": "photos/Yves De Sistelle-transparent.png",
-  "yves rocher": "photos/Yves Rocher-transparent.png",
-};
-
 function mapBrand(row: BrandRow): Brand {
-  const transparentLogo = transparentBrandLogos[normalize(row.name)];
+  const normalizedLogo = brandLogos[normalize(row.name)];
+  const originalLogo = row.logo_url ?? "";
+  const logo =
+    normalizedLogo && (!originalLogo || originalLogo === normalizedLogo.source)
+      ? normalizedLogo.logo
+      : originalLogo;
   return {
     id: row.id,
     name: row.name,
-    logo: photoUrl(transparentLogo ?? row.logo_url),
+    logo: photoUrl(logo),
   };
 }
 
