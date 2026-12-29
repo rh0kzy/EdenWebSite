@@ -1,0 +1,20 @@
+# Only the Vite app (make-app/) and the legacy photo library (frontend/photos/)
+# are needed to build the Vercel deployment. The Vercel project root directory
+# is set to `make-app`.
+.env
+.env.*
+.git
+.vercel
+.vercelignore
+docs
+backend
+database
+netlify
+frontend/*
+!frontend/photos
+NETLIFY_AUTH_SETUP.md
+make-app/dist
+make-app/node_modules
+make-app/.vite
+**/node_modules
+**/.DS_Store

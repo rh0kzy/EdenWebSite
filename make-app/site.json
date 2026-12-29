@@ -1,0 +1,10 @@
+{
+  "description": "Browse 507 fragrances from 93 perfume houses, find scents by name or reference, and contact EDEN PARFUM on WhatsApp to confirm availability or visit its Algiers store.",
+  "robots": {
+    "index": true
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

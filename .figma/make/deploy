@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+pnpm --dir make-app run build
+[[ -d make-app/dist ]] || {
+  echo "Expected build output at make-app/dist" >&2
+  exit 1
+}
+figma make deploy --build-dir make-app/dist
