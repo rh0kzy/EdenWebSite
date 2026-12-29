@@ -177,10 +177,6 @@ export default function Root() {
 
   const count = (gender?: Gender) => perfumes.filter((p) => !gender || p.gender === gender).length;
 
-  if (status !== "ready") {
-    return <CatalogGate status={status} retry={reloadCatalog} />;
-  }
-
   return (
     <Eden.Provider
       value={{
@@ -202,21 +198,25 @@ export default function Root() {
         t: (en, fr, ar) => ({ EN: en, FR: fr, AR: ar })[lang],
       }}
     >
-      <MotionConfig reducedMotion="user">
-        <LazyMotion features={motionFeatures}>
-          <Outlet />
-        </LazyMotion>
-        <ScrollRestoration />
-        {toast && (
-          <div className="toast" role="status">
-            <Check size={18} />
-            {toast}
-            <button className="icon-btn" onClick={() => setToast("")} aria-label="Dismiss">
-              <X size={17} />
-            </button>
-          </div>
-        )}
-      </MotionConfig>
+      {status !== "ready" ? (
+        <CatalogGate status={status} retry={reloadCatalog} />
+      ) : (
+        <MotionConfig reducedMotion="user">
+          <LazyMotion features={motionFeatures}>
+            <Outlet />
+          </LazyMotion>
+          <ScrollRestoration />
+          {toast && (
+            <div className="toast" role="status">
+              <Check size={18} />
+              {toast}
+              <button className="icon-btn" onClick={() => setToast("")} aria-label="Dismiss">
+                <X size={17} />
+              </button>
+            </div>
+          )}
+        </MotionConfig>
+      )}
     </Eden.Provider>
   );
 }
